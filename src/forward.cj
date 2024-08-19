@@ -1,22 +1,30 @@
-foreign func execvp(command: CString, args: CPointer<CPointer<UInt8>>): Int32
+package cjsdk
 
+import std.argopt.*
+import std.core.*
+import std.time.*
+import std.sync.*
+import std.os.posix.*
+import std.os.process.*
+import std.io.*
+import std.os.*
+import std.fs.*
+
+foreign func execvp(command: CString, args: CPointer<CPointer<UInt8>>): Int32
 
 let ENV_SELECT_SDK = "CJ_DEFAULT_SDK"
 
 func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false): (Int64, String){
-    // let args = getArgs()
     var version = "default"
-    var forward_args = args //String.join(args, delimiter: " ")
+    var forward_args = args
     if (let Some(true) <- args.get(0)?.startsWith("+")){
        version = args[0].trimLeft("+")
-       forward_args = args[1..] //String.join(args[1..], delimiter: " ")
+       forward_args = args[1..]
     } else if (let Some(v) <- getEnv(ENV_SELECT_SDK)) {
         if (!v.isEmpty()) {
             version = v
         }
     }
-
-    // println("forwarding to ${version}")
 
     let path = installDir().join(version).toString()
     let path_dev = installDir().join(version + DEV_SUFFIX).toString()
@@ -66,7 +74,7 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
             argsArr.write(forward_args.size+1, CPointer())
 
             let x = execvp(name, argsArr)
-            println("errno ${unsafe { CJ_FS_ErrnoGet() } }")
+            println("cjsdk forwarding failed\n errno ${unsafe { CJ_FS_ErrnoGet() } }")
             (Int64(x),"")
         }
     }

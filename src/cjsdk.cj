@@ -1,14 +1,18 @@
-from std import argopt.*
-from std import core.*
-from std import time.*
-from std import sync.*
-from std import os.posix.*
-from std import os.process.*
-from std import io.*
+package cjsdk
+
+import std.argopt.*
+import std.core.*
+import std.time.*
+import std.sync.*
+import std.os.posix.*
+import std.os.process.*
+import std.io.*
+import std.fs.*
+import std.os.*
 
 foreign func system(command: CString): Int32
 
-func cjenv(cmdline: String): Int64{
+func cjsdk(cmdline: String): Int64{
 
     let args = getArgs()
 
@@ -18,9 +22,8 @@ func cjenv(cmdline: String): Int64{
         case Some("show") => handleShow()
         case Some("default") => handleDefault(args[1..])
         case Some("run") => handleRun(args[1..])
-        case a =>
-            eprintln("Unknown command: ${a}")
-            return 1
+        case _ =>
+            return handleNone(args)
     }
 
     return 0
@@ -38,15 +41,17 @@ func doSelfInstall(cmdline: String, path: ?String){
         return
     }
 
-    if (self_path.fileName != Some("cjenv") && self_path.fileName != Some("main")){
-        eprintln("Error: should be called on cjenv")
+    if (self_path.fileName != Some("cjsdk") && self_path.fileName != Some("cjenv") && self_path.fileName != Some("main")){
+        eprintln("Error: should be called on cjsdk")
     }
 
     if (!Directory.exists(install_path)) {
         Directory.create(install_path, recursive: true)
     }
-    File.delete(install_path.join("cjenv"))
-    File.copy(self_path, install_path.join("cjenv"), true)
+    try {
+        File.delete(install_path.join("cjsdk"))
+    } catch (e: Exception) {}
+    File.copy(self_path, install_path.join("cjsdk"), true)
 
     let cangjie_sdk = Path(getEnv("CANGJIE_HOME").getOrThrow())
     File.copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libcangjie-runtime.so"), install_path.join("libcangjie-runtime.so"), true)
@@ -54,12 +59,12 @@ func doSelfInstall(cmdline: String, path: ?String){
 
     for (tool in tools){
         unlink(install_path.join(tool).toString())
-        if (symlink(install_path.join("cjenv").toCanonical().toString(), install_path.join(tool).toString()) != 0){
+        if (symlink(install_path.join("cjsdk").toCanonical().toString(), install_path.join(tool).toString()) != 0){
             eprintln("Error while installing")
         }
     }
 
-    if (execWithOutput("which", "cjenv")[0] == false && path==None){
+    if (execWithOutput("which", "cjsdk")[0] == false && path==None){
         println("Warning: ${binDir()} is not in $PATH. Please restart your shell.")
     }
 
@@ -79,7 +84,70 @@ func doSelfInstall(cmdline: String, path: ?String){
 
 const DEV_SUFFIX = "|dev"
 
+extend<T> Option<T> {
+    func or(other: Option<T>): Option<T> {
+        if (this.isSome()) {
+            this
+        } else {
+            other
+        }
+    }
+}
+
+let USAGE_MESSAGE = """
+Cangjie SDK Version manager.
+
+Usage:
+  cjsdk [subcommand] [option]
+  <cangjie tool> +<version> [tool options]
+
+Available subcommands:
+  install          Install Cangjie SDK
+  uninstall        Uninstall Cangjie SDK
+  show             Show installed versions of Cangjie SDK
+  default          Manage default Cangjie SDK version
+  run              Execute command under selected Cangjie SDK version
+
+Available options:
+  -h, --help       help for cjsdk
+  --version        version for cjsdk
+"""
+
+let VERSION = "0.0.1"
+
+func handleNone(args: Array<String>) {
+    let parsedArgs = ArgOpt(args, "h:", ["--help", "--version"])
+    var help = parsedArgs.getArg("help").or(parsedArgs.getArg("h"))
+    var version = parsedArgs.getArg("version")
+    if (help.isSome()) {
+
+        println(USAGE_MESSAGE)
+        return 0
+    }
+
+    if (version.isSome()) {
+        println("Cangjie SDK Version manager ${VERSION}")
+    }
+
+    return 1
+}
+
+let RUN_HELP = """
+Run command under selected Cangjie SDK
+
+Usage:
+  cjsdk run +<version> [options] [command]
+
+Available options:
+  --help           help for cjsdk
+"""
+
 func handleRun(args: Array<String>){
+    if (args.get(0) == "--help" || args.get(1) == "--help"){
+        println(RUN_HELP)
+        return
+    }
+
     if (args[0].startsWith("+")) {
         let tmp = args[0]
         args[0] = args[1]
@@ -90,10 +158,33 @@ func handleRun(args: Array<String>){
 
 // todo when installing newer version suggest
 
+let INSTALL_HELP = """
+Install Cangjie SDK
+
+Usage:
+  cjsdk install [options] <url>
+
+Supported url forms:
+  self [path]    Install cjsdk into the system. Default installation path is `$HOME/.local/bin`
+  http.*         Download and install Cangjie SDK from corresponding url
+  <local path>   Make existing Cangjie SDK available through cjsdk
+
+Available options:
+  --name=<version-name>   Name used to identify installed version
+  --dev            Use development folder layout for installed SDK
+  --update         Overwrite previous SDK under the same name
+  --help           help for cjsdk
+"""
+
 func handleInstall(cmdline: String, args: Array<String>){
-    let parsedArgs = ArgOpt(args, "n:", ["--name=", "--dev"])
+    let parsedArgs = ArgOpt(args, "n:", ["--name=", "--dev", "--update", "--help"])
     let url = parsedArgs.getUnparseArgs()[0]
     // let url = parsedArgs.getUnparseArgs()[parsedArgs.getUnparseArgs().size-1]
+
+    if (parsedArgs.getArg("help").isSome()){
+        println(INSTALL_HELP)
+        return
+    }
 
     if (url == "self"){
         doSelfInstall(cmdline, args.get(1))
@@ -116,25 +207,24 @@ func handleInstall(cmdline: String, args: Array<String>){
 
         if (!Directory.exists(path)){
             Directory.create(path)
-        } else {
+        } else if (parsedArgs.getArg("update").isNone()) {
             eprintln("Error: installation under name ${name} already exists")
             return
         }
         let tmpFile = configDir.join("tmpfile")
-        // let wgetRc =
         if (Process.start("wget", ["--no-check-certificate", "-O", tmpFile.toString(), url]).wait() != 0){
             eprintln("Error: failed to download")
             Directory.delete(path)
             return
         }
-        if (!exec("tar", "-xf ${tmpFile} --strip-components=1 -C ${path}")){
+        if (!exec("tar", "-xf ${tmpFile} --overwrite --strip-components=1 -C ${path}")){
             eprintln("Error: failed to extract")
             return
         }
         File.delete(tmpFile)
     } else {
         try {
-            FileInfo(path)
+            let _ = FileInfo(url)
             // eprintln("Error: installation with name ${name} already exists")
             // return
         } catch (_: Exception) {
@@ -166,8 +256,6 @@ func isLink(path: Path): Bool{
 func handleUninstall(args: Array<String>){
     let path = installDir().join(args[0])
 
-
-
     if (isLink(path)) {
         unlink(path.toString())
         return
@@ -188,16 +276,16 @@ func handleShow(){
         let file_name =
             e.path.fileName.getOrThrow({ => Exception("Invalid folder structure") })
 
-        let prefix_len = file_name.indexOf(b'|') ?? file_name.size
+        let prefix_len = file_name.indexOf("|") ?? file_name.size
         let target_name = file_name[0..prefix_len]
 
         let (rc, output) = forward("cjc", ["+${target_name}", "--version"], pipeOutput: true)
 
 
         if (target_name == "default") {
-            let result = e.symbolicLinkTarget.getOrThrow().fileName
+            let result = e.symbolicLinkTarget?.fileName ?? throw Exception("Invalid folder structure")
             // todo: needs sybolic target only one level of depth
-            print("default: ${result}")
+            print("default= ${result}:")
         } else {
             print("${target_name}: ")
         }
@@ -241,9 +329,15 @@ func installDir(): Path{
 }
 
 func handleDefault(args: Array<String>){
-    let path = installDir().join(args[0])
+    var path = installDir().join(args[0])
+    
+    let pathdev = installDir().join(args[0] + DEV_SUFFIX)
+    if (Directory.exists(pathdev) || File.exists(pathdev)) {
+        path = pathdev
+    }
+
     if (!Directory.exists(path) && !File.exists(path)){
-        eprintln("Error: installation under such name not found")
+        eprintln("Error: installation under name ${path} not found")
         return
     }
 
@@ -269,21 +363,10 @@ public func exec(command: String,args: String): Bool {
     success
 }
 
-let O_NONBLOCK: Int32 = 2048
-let F_SETFL: Int32 = 4
-let EWOULDBLOCK: Int32 = 11
-
-foreign func popen(command: CString, permission: CString): CPointer<Unit>
-foreign func pclose(file: CPointer<Unit>): Int32
-foreign func feof(stream: CPointer<Unit>): IntNative
-foreign func fgetc(stream: CPointer<Unit>): Int32
 foreign func CJ_FS_ErrnoGet(): Int32
-foreign func read(fd: Int32, bug:  CPointer<UInt8>, count: UIntNative): Int32
-foreign func fileno(arg: CPointer<Unit>): Int32
-foreign func fcntl(fd: Int32, f1: Int32, f2: Int32): Int32
 
 // Execute the command and store the output.
-public func execWithOutput(command: String, args: String, timeout!: Duration = Duration.Max): (Bool, String) {
+public func execWithOutput(command: String, args: String): (Bool, String) {
 
     let proc = Process.start(
         command,
@@ -297,52 +380,5 @@ public func execWithOutput(command: String, args: String, timeout!: Duration = D
     let (rc,out,err) = proc.waitOutput()
 
     (rc == 0, String.fromUtf8(out)+String.fromUtf8(err))
-    // var cCommand = unsafe { LibC.mallocCString(command) }
-    // let permission = unsafe { LibC.mallocCString("r") }
-    // let fstream: CPointer<Unit> = unsafe{ popen(cCommand, permission) }
-    // unsafe {
-    //     LibC.free(cCommand)
-    //     LibC.free(permission)
-    // }
-    // if (fstream.isNull()) {
-    //     return (false, "")
-    // }
 
-    // var output: StringBuilder = StringBuilder()
-
-    // //get file descriptor from FILE*
-    // let fd = unsafe { fileno(fstream) }
-
-    // // set file descriptor to nonblocking mode so that read returns immediately even if no data available
-    // unsafe { fcntl(fd, F_SETFL, O_NONBLOCK) }
-
-    // var buffer = LibC.malloc<UInt8>(count: 1)
-
-    // let time = DateTime.now()
-    // while (true) {
-    //     var readn: Int32 = unsafe { read(fd, buffer, 1) }
-    //     if (readn < 0 ) {
-    //         let errno = unsafe { CJ_FS_ErrnoGet() }
-    //         if (errno == EWOULDBLOCK) {
-    //             if ((DateTime.now() - time) > timeout) {
-    //                 unsafe { LibC.free(buffer) }
-    //                 return (false, "Timeout")
-    //             }
-    //             sleep(Duration.millisecond)
-    //             continue
-    //         }
-    //         break
-    //     }
-    //     // zero return means EOF
-    //     if (readn == 0){
-    //         break
-    //     }
-    //     let data = unsafe { buffer.read() }
-    //     unsafe {
-    //         output.appendFromUtf8Unchecked(Array<UInt8>(1, item: data))
-    //     }
-    // }
-    // unsafe { LibC.free(buffer) }
-    // let rc: Int32 = unsafe{ pclose(fstream) }
-    // return (rc == 0, output.toString())
 }

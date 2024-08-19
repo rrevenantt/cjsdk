@@ -1,11 +1,16 @@
+package cjsdk
 
-from std import fs.*
-from std import os.*
-from std import collection.*
+import std.argopt.*
+import std.core.*
+import std.time.*
+import std.sync.*
+import std.os.posix.*
+import std.os.process.*
+import std.io.*
 
-from std import core.*
-from std import unittest.*
-from std import unittest.testmacro.*
+import std.fs.*
+import std.os.*
+import std.collection.*
 
 main(): Int64 {
 
@@ -20,15 +25,15 @@ main(): Int64 {
     }
     for (i in 0..cmdline.size) {
         if (cmdline[i] == 0){
-            cmdline[i] = b' '
+            cmdline[i] = 0x20
         }
     }
     let exe_path = Path(String.fromUtf8(cmdline.slice(0,end)))
     let filename = exe_path.fileName.getOrThrow()
 
-    // main is added to be able to run it just by `cjpm run
-    return if (filename == "cjenv" || filename == "main") {
-        cjenv(String.fromUtf8(cmdline))
+    // main is added to be able to run it just by `cjpm run`
+    return if (filename == "cjenv" || filename == "cjsdk" || filename == "main") {
+        cjsdk(String.fromUtf8(cmdline))
     } else {
         forward(filename, getArgs())[0]
     }
