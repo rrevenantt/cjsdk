@@ -1,0 +1,21 @@
+{
+  "resolves": [
+    {
+      "name": "cjenv",
+      "packagePath": "/home/huawei/dev/cjsdk/src",
+      "packageName": "cjenv/default",
+      "build_dir": "/home/huawei/dev/cjsdk/build",
+      "isMacroPackage": false,
+      "output_type": "executable",
+      "command_option": " --link-options=@options.txt ",
+      "condition_option": {},
+      "link_option": "",
+      "requires": [],
+      "package_requires": {},
+      "foreign_requires": {},
+      "cross_compile_configuration": {},
+      "isTestPkg": false,
+      "test_configuration": {}
+    }
+  ]
+}
