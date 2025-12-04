@@ -55,6 +55,7 @@ func doSelfInstall(cmdline: String, path: ?String){
     let cangjie_sdk = Path(Process.current.getEnv("CANGJIE_HOME").getOrThrow())
     copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libcangjie-runtime.so"), to: install_path.join("libcangjie-runtime.so"), overwrite: true)
     copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libsecurec.so"), to: install_path.join("libsecurec.so"), overwrite: true)
+    copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libboundscheck.so"), to: install_path.join("libsecurec.so"), overwrite: true)
 
     for (tool in tools){
         unlink(install_path.join(tool).toString())
@@ -222,21 +223,24 @@ func handleInstall(cmdline: String, args: Array<String>){
             return
         }
         remove(tmpFile)
-    } else if (exists(url)) {
+        return 
+    } 
+    
+    let info = try {
+        FileInfo(url)
+    } catch (_: Exception) {
+        eprintln("Error: invalid path specified")
+        return
+    }
+    if (info.isRegular()) {
+        if (!exists(path)) {
+            Directory.create(path)
+        }
         if (!exec("tar", "-xf ${url} --overwrite --strip-components=1 -C ${path}")){
-            eprintln("Error: failed to extract")
+            eprintln("Error: failed to extract '-xf ${url} --overwrite --strip-components=1 -C ${path}' ")
             return
         }
     } else {
-        try {
-            let _ = FileInfo(url)
-            // eprintln("Error: installation with name ${name} already exists")
-            // return
-        } catch (_: Exception) {
-            eprintln("Error: invalid path specified")
-            return
-        }
-
         if (!exec("ln", "-s ${url} ${path}")){
             eprintln("Error: failed to install")
             return

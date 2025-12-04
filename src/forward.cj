@@ -61,9 +61,10 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
     if (exists(path)){
         // println("forawrd to ${path} and ${target}")
         Process.current.setEnv("CANGJIE_HOME", path)
-        Process.current.setEnv("LD_LIBRARY_PATH","${path}/lib/linux_x86_64_jet:${path}/runtime/lib/${target}:${path}/third_party/llvm/lldb/lib:${orig_ld_env}")
+        let stdx = "${path}/${target}/dynamic/stdx/"
+        Process.current.setEnv("CANGJIE_STDX_PATH", stdx)
+        Process.current.setEnv("LD_LIBRARY_PATH","${stdx}:${path}/lib/linux_x86_64_jet:${path}/runtime/lib/${target}:${path}/third_party/llvm/lldb/lib:${orig_ld_env}")
         Process.current.setEnv("CANGJIE_LD_LIBRARY_PATH","${path}/lib/linux_x86_64_jet:${path}/runtime/lib/${target}:${path}/third_party/llvm/lldb/lib")
-        Process.current.setEnv("CANGJIE_STDX_PATH", "${path}/${target}/dynamic/stdx/")
         Process.current.setEnv("PATH", "${path}/bin:${path}/tools/bin:${orig_path_env}")
     } else if (exists(path_dev)) {
         // println("forawrd to ${path_dev}")
