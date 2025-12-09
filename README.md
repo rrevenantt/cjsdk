@@ -1,6 +1,6 @@
 # cjsdk
 
-Cangjie SDK version manager
+Cangjie SDK version manager. Convenient tool for easy updating and switching between multiple versions of Cangjie SDK.
 
 ## installation
 
@@ -48,6 +48,6 @@ Cangjie Compiler: 0.53.3
 Execute binary that was previously built with corresponding sdk:
 ```
 cjc +0.53 main.cj -o main
-cjenv run +0.53 ./main
+cjsdk run +0.53 ./main
 ```
 
