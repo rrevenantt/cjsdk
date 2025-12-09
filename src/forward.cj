@@ -1,13 +1,11 @@
 package cjsdk
 
-import std.argopt.*
 import std.core.*
-import std.time.*
-import std.sync.*
-import std.posix.*
 import std.process.*
+import std.process
 import std.io.*
 import std.fs.*
+import std.env
 
 
 foreign func execvp(command: CString, args: CPointer<CPointer<UInt8>>): Int32
@@ -22,7 +20,7 @@ let os = "linux"
 
 @When[os=="Linux" || os=="HarmonyOS"]
 func getArch(): String {
-    let (rc, stdout, _) = Process.runOutput("arch",[])
+    let (rc, stdout, _) = process.executeWithOutput("arch",[])
     if (rc != 0) { throw Exception("unknown platform") }
 
     String.fromUtf8(stdout).trimAscii()
@@ -39,7 +37,7 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
     if (let Some(true) <- args.get(0)?.startsWith("+")){
        version = args[0][1..]
        forward_args = args[1..]
-    } else if (let Some(v) <- Process.current.getEnv(ENV_SELECT_SDK)) {
+    } else if (let Some(v) <- env.getVariable(ENV_SELECT_SDK)) {
         if (!v.isEmpty()) {
             version = v
         }
@@ -49,8 +47,8 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
     let path_dev = installDir().join(version + DEV_SUFFIX).toString()
 
 
-    let orig_path_env = Process.current.getEnv("PATH") ?? ""
-    let orig_ld_env = Process.current.getEnv("LD_LIBRARY_PATH") ?? ""
+    let orig_path_env = env.getVariable("PATH") ?? ""
+    let orig_ld_env = env.getVariable("LD_LIBRARY_PATH") ?? ""
 
 
     var target = "${os}_${getArch()}_llvm"
@@ -59,27 +57,19 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
     }
 
     if (exists(path)){
-        // println("forawrd to ${path} and ${target}")
-        Process.current.setEnv("CANGJIE_HOME", path)
+        println("forawrd to ${path} and ${target}")
+        env.setVariable("CANGJIE_HOME", path)
         let stdx = "${path}/${target}/dynamic/stdx/"
-        Process.current.setEnv("CANGJIE_STDX_PATH", stdx)
-        Process.current.setEnv("LD_LIBRARY_PATH","${stdx}:${path}/lib/linux_x86_64_jet:${path}/runtime/lib/${target}:${path}/third_party/llvm/lldb/lib:${orig_ld_env}")
-        Process.current.setEnv("CANGJIE_LD_LIBRARY_PATH","${path}/lib/linux_x86_64_jet:${path}/runtime/lib/${target}:${path}/third_party/llvm/lldb/lib")
-        Process.current.setEnv("PATH", "${path}/bin:${path}/tools/bin:${orig_path_env}")
-    } else if (exists(path_dev)) {
-        // println("forawrd to ${path_dev}")
-        Process.current.setEnv("WORKSPACE", path_dev)
-        Process.current.setEnv("CANGJIE_HOME", "${path_dev}/cangjie/output")
-        Process.current.setEnv("CANGJIE_STDX_PATH", "${path_dev}/cangjie/third_party/stdx/target/${target}/static/stdx/")
-        Process.current.setEnv("LD_LIBRARY_PATH","${path_dev}/cangjie/output/runtime/lib/${target}:${path_dev}/cangjie/output/third_party/llvm/lldb/lib:${orig_ld_env}")
-        Process.current.setEnv("CANGJIE_LD_LIBRARY_PATH","${path_dev}/cangjie/output/runtime/lib/${target}:${path_dev}/cangjie/output/third_party/llvm/lldb/lib")
-        Process.current.setEnv("PATH", "${path_dev}/cangjie/output/bin:${path_dev}/tools/cpm/output:${path_dev}/tools/cpm/output:${orig_path_env}")
+        env.setVariable("CANGJIE_STDX_PATH", stdx)
+        env.setVariable("LD_LIBRARY_PATH","${stdx}:${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/:${orig_ld_env}")
+        env.setVariable("CANGJIE_LD_LIBRARY_PATH","${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/")
+        env.setVariable("PATH", "${path}/bin:${path}/tools/bin:${path}/third_party/llvm/bin:${orig_path_env}")
     } else {
         eprintln("Error: cangjie installation with name ${version} does not exist")
         return (1,"")
     }
     if (pipeOutput) {
-        let proc = Process.start(
+        let proc = process.launch(
             exec_name,
             forward_args,
             stdIn: Inherit,
@@ -87,10 +77,10 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
             stdErr: if (pipeOutput) { Pipe } else { Inherit },
         )
 
-        let output = StringReader(proc.stdOut).readToEnd() + StringReader(proc.stdErr).readToEnd()
+        let output = StringReader(proc.stdOutPipe).readToEnd() + StringReader(proc.stdErrPipe).readToEnd()
 
-        Process.current.setEnv("PATH",orig_path_env)
-        Process.current.setEnv("LD_LIBRARY_PATH",orig_ld_env)
+        env.setVariable("PATH",orig_path_env)
+        env.setVariable("LD_LIBRARY_PATH",orig_ld_env)
 
         return (proc.wait(), output)
     } else {
