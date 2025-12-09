@@ -12,13 +12,15 @@ cd cjsdk
 cjpm run --run-args="install self"
 ```
 
-Now `cjsdk` should be available in path.
+Now `cjsdk` should be available in path. Might require sourcing ~/.profile 
 
 ## Usage
 
 Install cangjie sdk version
 ```
 cjsdk install --name=0.53 <url to download 0.53.3 sdk>
+cjsdk install --name=0.53 <local path to sdk tar archive>
+cjsdk install --name=0.53 <local path to sdk directory>
 ```
 
 Select Cangjie SDK version:

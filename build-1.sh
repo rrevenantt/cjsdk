@@ -54,6 +54,7 @@ echo "WORKSPACE=${WORKSPACE}; hw_arch=${hw_arch}"
 ACTION=""
 PRODUCT="all"
 BUILD_TYPE="debug"
+FORK_NAME=""
 OUTPUT_DIR=${WORKSPACE}/out
 CJC_OUTPUT_DIR=${OUTPUT_DIR}/cangjiefe
 RT_OUTPUT_DIR=${OUTPUT_DIR}/runtime
@@ -71,7 +72,12 @@ export OPENSSL_PATH=/usr/lib/${hw_arch}-linux-gnu
 # 解析命令行参数
 until [ $# -eq 0 ]
 do
-  if [ ${1} = "build" ]; then
+  if [ ${1} = "init" ]; then
+    ACTION="init"
+    if ! [ -z ${2} ]; then
+      FORK_NAME=${2}
+    fi
+  elif [ ${1} = "build" ]; then
     ACTION="build"
     case ${2:-} in
       cjc|rt|std|stdx|cjpm|all)
@@ -296,9 +302,25 @@ test() {
   esac
 }
 
+init_repos() {
+  for repo in cangjie_compiler cangjie_runtime cangjie_stdx cangjie_test cangjie_test_framework cangjie_docs cangjie_tools; do
+    git clone https://gitcode.com/Cangjie/${repo}.git;
+    if ! [ -z ${FORK_NAME} ]; then
+      cd ${repo}
+      git remote rename origin upstream
+      git remote add origin https://gitcode.com/${FORK_NAME}/${repo}.git
+      git fetch
+      cd ..
+    fi
+  done
+}
+
 echo "ACTION=${ACTION}"
 if [ "${ACTION}" = "help" ]; then
   show_help
+  exit 0
+elif [ "${ACTION}" = "init" ]; then
+  init_repos
   exit 0
 elif [ "${ACTION}" = "clean" ]; then
   echo "PRODUCT=${PRODUCT}"
