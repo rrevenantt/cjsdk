@@ -1,3 +1,6 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ */
 package cjsdk
 
 import std.argopt.*
@@ -12,27 +15,26 @@ import std.env
 
 foreign func system(command: CString): Int32
 
-func cjsdk(): Int64{
+func cjsdk(): Int64 {
+    let args = env.getCommandLine()[1..]
 
-    let args = env.getCommandLine()[1..] 
-
-    match (args.get(0)){
+    match (args.get(0)) {
         case Some("install") => handleInstall(args[1..])
         case Some("uninstall") => handleUninstall(args[1..])
         case Some("show") => handleShow()
         case Some("default") => handleDefault(args[1..])
         case Some("run") => handleRun(args[1..])
-        case _ =>
-            return handleNone(args)
+        case _ => return handleNone(args)
     }
 
     return 0
 }
 
-func doSelfInstall(path: ?String){
+func doSelfInstall(path: ?String) {
     let install_path = canonicalize(Path(path ?? binDir().toString()))
 
-    let tools = ["cj", "cjc", "cjpm", "cjdb", "cjfmt", "cjlint", "cjcov", "cjsh", "cjcpl", "cjdoc", "cjprof", "cjc-frontend"]
+    let tools = ["cj", "cjc", "cjpm", "cjdb", "cjfmt", "cjlint", "cjcov", "cjsh", "cjcpl", "cjdoc", "cjprof",
+        "cjc-frontend"]
 
     let self_path = canonicalize(Path(env.getCommandLine()[0]))
 
@@ -41,7 +43,7 @@ func doSelfInstall(path: ?String){
         return
     }
 
-    if (self_path.fileName != "cjsdk" && self_path.fileName != "cjenv" && self_path.fileName != "main"){
+    if (self_path.fileName != "cjsdk" && self_path.fileName != "cjenv" && self_path.fileName != "main") {
         eprintln("Error: should be called on cjsdk")
     }
 
@@ -55,21 +57,25 @@ func doSelfInstall(path: ?String){
 
     let cangjie_sdk = Path(env.getVariable("CANGJIE_HOME").getOrThrow())
     try {
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libcangjie-runtime.so"), to: install_path.join("libcangjie-runtime.so"), overwrite: true)
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libsecurec.so"), to: install_path.join("libsecurec.so"), overwrite: true)
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libboundscheck.so"), to: install_path.join("libsecurec.so"), overwrite: true)
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libcangjie-runtime.so"),
+            to: install_path.join("libcangjie-runtime.so"), overwrite: true)
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libsecurec.so"), to: install_path.join("libsecurec.so"),
+            overwrite: true)
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libboundscheck.so"), to: install_path.join("libsecurec.so"),
+            overwrite: true)
     } catch (e: Exception) {}
-    
-    for (tool in tools){
+
+    for (tool in tools) {
         fs.remove(install_path.join(tool).toString())
         try {
-            SymbolicLink.create(install_path.join(tool).toString(), to: canonicalize(install_path.join("cjsdk")).toString())
+            SymbolicLink.create(install_path.join(tool).toString(),
+                to: canonicalize(install_path.join("cjsdk")).toString())
         } catch (e: FSException) {
             eprintln("Error while installing, ${e}")
         }
     }
 
-    if (execWithOutput("which", "cjsdk")[0] == false && path==None){
+    if (execWithOutput("which", "cjsdk")[0] == false && path == None) {
         println("Warning: ${binDir()} is not in $PATH. Please restart your shell.")
     }
 
@@ -117,16 +123,14 @@ Available options:
   -h, --help       help for cjsdk
   --version        version for cjsdk
 """
-
 let VERSION = "0.0.1"
 
 func handleNone(args: Array<String>) {
     // let parsedArgs = ArgOpt(args, "h:", ["--help", "--version"])
-    let parsedArgs = parseArguments(args, [Long("version", NoValue), Full("help",r'h', NoValue)])
+    let parsedArgs = parseArguments(args, [Long("version", NoValue), Full("help", r'h', NoValue)])
     var help = parsedArgs.options.get("help").or(parsedArgs.options.get("h"))
     var version = parsedArgs.options.get("version")
     if (help.isSome()) {
-
         println(USAGE_MESSAGE)
         return 0
     }
@@ -148,8 +152,8 @@ Available options:
   --help           help for cjsdk
 """
 
-func handleRun(args: Array<String>){
-    if (args.get(0) == "--help" || args.get(1) == "--help"){
+func handleRun(args: Array<String>) {
+    if (args.get(0) == "--help" || args.get(1) == "--help") {
         println(RUN_HELP)
         return
     }
@@ -181,11 +185,12 @@ Available options:
   --help           help for cjsdk
 """
 
-func handleInstall(args: Array<String>){
+func handleInstall(args: Array<String>) {
     // let parsedArgs = ArgOpt(args, "n:", ["--name=", "--dev", "--update", "--help"])
-    let parsedArgs = parseArguments(args, [Full("name",r'n', OptionalValue), Long("update", NoValue), Full("help",r'h', NoValue)])
+    let parsedArgs = parseArguments(args,
+        [Full("name", r'n', OptionalValue), Long("update", NoValue), Full("help", r'h', NoValue)])
 
-    if (parsedArgs.options.get("help").isSome()){
+    if (parsedArgs.options.get("help").isSome()) {
         println(INSTALL_HELP)
         return
     }
@@ -193,8 +198,7 @@ func handleInstall(args: Array<String>){
     let url = parsedArgs.nonOptions[0]
     // let url = parsedArgs.getUnparseArgs()[parsedArgs.getUnparseArgs().size-1]
 
-    if (url == "self"){
-        doSelfInstall(args.get(1))
+    if (url == "self") {
         doSelfInstall(args.get(1))
         return
     }
@@ -203,33 +207,32 @@ func handleInstall(args: Array<String>){
 
     let configDir = installDir()
     let setDefault = Directory.isEmpty(configDir)
-    if (!exists(configDir)){
+    if (!exists(configDir)) {
         Directory.create(configDir)
     }
 
     let path = configDir.join(name)
     if (url.startsWith("http")) {
-
-        if (!exists(path)){
+        if (!exists(path)) {
             Directory.create(path)
         } else if (parsedArgs.options.get("update").isNone()) {
             eprintln("Error: installation under name ${name} already exists")
             return
         }
         let tmpFile = configDir.join("tmpfile")
-        if (process.launch("wget", ["--no-check-certificate", "-O", tmpFile.toString(), url]).wait() != 0){
+        if (process.launch("wget", ["--no-check-certificate", "-O", tmpFile.toString(), url]).wait() != 0) {
             eprintln("Error: failed to download")
             remove(path)
             return
         }
-        if (!exec("tar", "-xf ${tmpFile} --overwrite --strip-components=1 -C ${path}")){
+        if (!exec("tar", "-xf ${tmpFile} --overwrite --strip-components=1 -C ${path}")) {
             eprintln("Error: failed to extract")
             return
         }
         remove(tmpFile)
-        return 
-    } 
-    
+        return
+    }
+
     let info = try {
         FileInfo(url)
     } catch (_: Exception) {
@@ -240,12 +243,12 @@ func handleInstall(args: Array<String>){
         if (!exists(path)) {
             Directory.create(path)
         }
-        if (!exec("tar", "-xf ${url} --overwrite --strip-components=1 -C ${path}")){
+        if (!exec("tar", "-xf ${url} --overwrite --strip-components=1 -C ${path}")) {
             eprintln("Error: failed to extract '-xf ${url} --overwrite --strip-components=1 -C ${path}' ")
             return
         }
     } else {
-        if (!exec("ln", "-s ${info.path} ${path}")){
+        if (!exec("ln", "-s ${info.path} ${path}")) {
             eprintln("Error: failed to install")
             return
         }
@@ -261,7 +264,7 @@ func handleInstall(args: Array<String>){
 
 foreign func CJ_FS_IsLink(path: CString): Int8
 
-func isLink(path: Path): Bool{
+func isLink(path: Path): Bool {
     unsafe {
         let pathStr = path.toString()
         let cPath = LibC.mallocCString(pathStr)
@@ -271,7 +274,7 @@ func isLink(path: Path): Bool{
     }
 }
 
-func handleUninstall(args: Array<String>){
+func handleUninstall(args: Array<String>) {
     let path = installDir().join(args[0])
 
     if (isLink(path)) {
@@ -279,7 +282,7 @@ func handleUninstall(args: Array<String>){
         return
     }
     try {
-        if (FileInfo(path).isDirectory()){
+        if (FileInfo(path).isDirectory()) {
             remove(path, recursive: true)
         }
     } catch (e: FSException) {
@@ -287,12 +290,10 @@ func handleUninstall(args: Array<String>){
     }
 }
 
-func handleShow(){
+func handleShow() {
     println("Installed versons:")
-    for (e in Directory.readFrom(installDir())){
-
-        let file_name =
-            e.path.fileName
+    for (e in Directory.readFrom(installDir())) {
+        let file_name = e.path.fileName
 
         let prefix_len = file_name.indexOf("|") ?? file_name.size
         let target_name = file_name[0..prefix_len]
@@ -320,7 +321,6 @@ func handleShow(){
         }
 
         println("    path: ${targetPath}")
-
     }
 
     if (let Some(v) <- env.getVariable(ENV_SELECT_SDK)) {
@@ -334,9 +334,9 @@ func handleShow(){
     }
 }
 
-func binDir(): Path{
+func binDir(): Path {
     let path = Path(env.getVariable("HOME").getOrThrow()).join(".local").join("bin")
-    if (!exists(path)){
+    if (!exists(path)) {
         Directory.create(path, recursive: true)
     }
     path
@@ -344,38 +344,37 @@ func binDir(): Path{
 
 func installDir(): Path {
     let path = Path(env.getVariable("HOME").getOrThrow()).join(".cjpm").join("toolchains")
-    if (!exists(path)){
+    if (!exists(path)) {
         Directory.create(path, recursive: true)
     }
     path
 }
 
-func handleDefault(args: Array<String>){
+func handleDefault(args: Array<String>) {
     var path = installDir().join(args[0])
-    
+
     let pathdev = installDir().join(args[0] + DEV_SUFFIX)
     if (exists(pathdev) || exists(pathdev)) {
         path = pathdev
     }
 
-    if (!exists(path) && !exists(path)){
+    if (!exists(path) && !exists(path)) {
         eprintln("Error: installation under name ${path} not found")
         return
     }
-
 
     let linkPath = installDir().join("default")
     if (isLink(linkPath)) {
         fs.remove(linkPath.toString())
     }
-    if (!exec("ln", "-sf ${path} ${linkPath}")){
+    if (!exec("ln", "-sf ${path} ${linkPath}")) {
         eprintln("Error: ln -sf ${path} ${linkPath} failed")
     }
 }
 
 // Execute command, and print the output indirectly.
-public func exec(command: String,args: String): Bool {
-    let (success,output) = execWithOutput(command, args)
+public func exec(command: String, args: String): Bool {
+    let (success, output) = execWithOutput(command, args)
 
     if (!success) {
         eprintln(output)
@@ -388,7 +387,6 @@ foreign func CJ_FS_ErrnoGet(): Int32
 
 // Execute the command and store the output.
 public func execWithOutput(command: String, args: String): (Bool, String) {
-
     let proc = process.launch(
         command,
         args.split(" "),
@@ -398,8 +396,7 @@ public func execWithOutput(command: String, args: String): (Bool, String) {
     )
 
     // let output = StringReader(proc.stdErr).readToEnd()
-    let (rc,out,err) = proc.waitOutput()
+    let (rc, out, err) = proc.waitOutput()
 
-    (rc == 0, String.fromUtf8(out)+String.fromUtf8(err))
-
+    (rc == 0, String.fromUtf8(out) + String.fromUtf8(err))
 }

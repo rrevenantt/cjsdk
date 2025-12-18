@@ -1,28 +1,13 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ */
 package cjsdk
 
 import std.core.*
-import std.io.*
 import std.fs.*
 import std.env
 
-
-
 main(): Int64 {
-
-    // workaround for current getArgs() limitation
-    // let cmdline = readToEnd(File("/proc/self/cmdline", Read))
-    // var end = cmdline.size
-    // for (i in 0..cmdline.size) {
-    //     if (cmdline[i] == 0){
-    //         end = i
-    //         break
-    //     }
-    // }
-    // for (i in 0..cmdline.size) {
-    //     if (cmdline[i] == 0){
-    //         cmdline[i] = 0x20
-    //     }
-    // }
     let exe_path = Path(env.getCommandLine()[0])
     let filename = exe_path.fileName
 
@@ -32,6 +17,4 @@ main(): Int64 {
     } else {
         forward(filename, env.getCommandLine()[1..])[0]
     }
-
 }
-
