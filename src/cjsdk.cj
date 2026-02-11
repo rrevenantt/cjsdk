@@ -6,12 +6,16 @@ package cjsdk
 import std.argopt.*
 import std.core.*
 import std.posix.*
+import std.regex.*
 import std.process.*
 import std.process
 import std.io.*
 import std.fs.*
 import std.fs
 import std.env
+import stdx.net.http.*
+import stdx.net.tls.*
+import stdx.encoding.json.*
 
 foreign func system(command: CString): Int32
 
@@ -22,7 +26,7 @@ func cjsdk(): Int64 {
         case Some("install") => handleInstall(args[1..])
         case Some("uninstall") => handleUninstall(args[1..])
         case Some("show") => handleShow()
-        case Some("default") => handleDefault(args[1..])
+        case Some("default") => handleShorthand("default", args[1])
         case Some("run") => handleRun(args[1..])
         case _ => return handleNone(args)
     }
@@ -57,11 +61,11 @@ func doSelfInstall(path: ?String) {
 
     let cangjie_sdk = Path(env.getVariable("CANGJIE_HOME").getOrThrow())
     try {
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libcangjie-runtime.so"),
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libcangjie-runtime.so"),
             to: install_path.join("libcangjie-runtime.so"), overwrite: true)
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libsecurec.so"), to: install_path.join("libsecurec.so"),
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libsecurec.so"), to: install_path.join("libsecurec.so"),
             overwrite: true)
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_llvm/libboundscheck.so"), to: install_path.join("libsecurec.so"),
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libboundscheck.so"), to: install_path.join("libboundscheck.so"),
             overwrite: true)
     } catch (e: Exception) {}
 
@@ -185,6 +189,8 @@ Available options:
   --help           help for cjsdk
 """
 
+let nightly_name = Regex("nightly-([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
 func handleInstall(args: Array<String>) {
     // let parsedArgs = ArgOpt(args, "n:", ["--name=", "--dev", "--update", "--help"])
     let parsedArgs = parseArguments(args,
@@ -195,7 +201,8 @@ func handleInstall(args: Array<String>) {
         return
     }
 
-    let url = parsedArgs.nonOptions[0]
+    var url = parsedArgs.nonOptions[0]
+    var url_stdx = ""
     // let url = parsedArgs.getUnparseArgs()[parsedArgs.getUnparseArgs().size-1]
 
     if (url == "self") {
@@ -203,7 +210,32 @@ func handleInstall(args: Array<String>) {
         return
     }
 
-    var name = parsedArgs.options.get("name") ?? parsedArgs.options.get("n") ?? throw Exception("Error: no name")
+    let name = if (url.startsWith("nightly")) {
+        var name = url
+        let u = if (let Some(caps) <- nightly_name.find(url, group: true)) {
+            let date = "${caps.matchString(1)}${caps.matchString(2)}${caps.matchString(3)}"
+            getNightlyUrl(date, "x64")
+        } else if (url == "nightly") {
+            let u = getNightlyUrl("", "x64") // get latest
+            let tmp = u[0].split(".20").last?[0..6] ?? throw Exception("Error: invalid nightly url")
+            name = "nightly-20${tmp[0..2]}-${tmp[2..4]}-${tmp[4..6]}"
+            u
+        } else {
+            eprintln("Error: invalid nightly url, expected format 'nightly-YYYY-MM-DD'")
+            return
+        }
+
+        url = u[0]
+        url_stdx = u[1]
+
+        if (url.isEmpty()) {
+            return
+        }
+
+        name
+    } else {
+        parsedArgs.options.get("name") ?? parsedArgs.options.get("n") ?? throw Exception("Error: no name")
+    }
 
     let configDir = installDir()
     let setDefault = Directory.isEmpty(configDir)
@@ -219,47 +251,150 @@ func handleInstall(args: Array<String>) {
             eprintln("Error: installation under name ${name} already exists")
             return
         }
-        let tmpFile = configDir.join("tmpfile")
-        if (process.launch("wget", ["--no-check-certificate", "-O", tmpFile.toString(), url]).wait() != 0) {
-            eprintln("Error: failed to download")
-            remove(path)
+        if (!downloadFile(url, path)) {
+            eprintln("Error: failed to download and extract sdk")
             return
         }
-        if (!exec("tar", "-xf ${tmpFile} --overwrite --strip-components=1 -C ${path}")) {
-            eprintln("Error: failed to extract")
-            return
-        }
-        remove(tmpFile)
-        return
-    }
-
-    let info = try {
-        FileInfo(url)
-    } catch (_: Exception) {
-        eprintln("Error: invalid path specified")
-        return
-    }
-    if (info.isRegular()) {
-        if (!exists(path)) {
-            Directory.create(path)
-        }
-        if (!exec("tar", "-xf ${url} --overwrite --strip-components=1 -C ${path}")) {
-            eprintln("Error: failed to extract '-xf ${url} --overwrite --strip-components=1 -C ${path}' ")
+        if (!downloadFile(url_stdx, path)) {
+            eprintln("Error: failed to download and extract stdx")
             return
         }
     } else {
-        if (!exec("ln", "-s ${info.path} ${path}")) {
-            eprintln("Error: failed to install")
+        let info = try {
+            FileInfo(url)
+        } catch (e: Exception) {
+            eprintln(e)
+            eprintln("Error: invalid path specified")
             return
+        }
+        if (info.isRegular()) {
+            if (!exists(path)) {
+                Directory.create(path)
+            }
+            if (!exec("tar", "-xf ${url} --overwrite --strip-components=1 -C ${path}")) {
+                eprintln("Error: failed to extract '-xf ${url} --overwrite --strip-components=1 -C ${path}' ")
+                return
+            }
+        } else {
+            if (!exec("ln", "-s ${info.path} ${path}")) {
+                eprintln("Error: failed to install")
+                return
+            }
         }
     }
 
     if (setDefault) {
-        handleDefault([name])
+        handleShorthand("default", name)
+    }
+
+    if (name.startsWith("nightly")) {
+        // find the latest nightly
+        var latest_nightly = name
+        for (e in Directory.readFrom(installDir())) {
+            let file_name = e.path.fileName
+            if (file_name.startsWith("nightly-") && file_name > latest_nightly) {                
+                latest_nightly = file_name
+            }
+        }
+        handleShorthand("nightly", latest_nightly)
     }
 
     println("Installation successful:")
     println(forward("cjc", ["+${name}", "--version"], pipeOutput: true)[1].split("\n")[0])
+}
+
+func downloadFile(url: String, dest: Path): Bool{
+    let tmpFile = "tmpfile"
+
+    // let tmp = File.createTemp(".")
+    if (process.launch("wget", ["--no-check-certificate", "-O", tmpFile, url]).wait() != 0) {
+        eprintln("Error: failed to download")
+        remove(dest)
+        return false
+    }
+    try {
+        if (url.endsWith(".zip")) {
+            if (!exec("unzip", "-o ${tmpFile} -d ${dest}")) {
+                eprintln("Error: failed to extract")
+                return false
+            }
+        } else {
+            if (!exec("tar", "-xzf ${tmpFile} --overwrite --strip-components=1 -C ${dest}")) {
+                eprintln("Error: failed to extract")
+                return false
+            }
+        }
+    } finally {
+        remove(Path(tmpFile))    
+    }
+    return true
+} 
+
+func getNightlyUrl(date: String, arch: String): (String,String) {
+    for (page in 1..10) {
+        let client = ClientBuilder().tlsConfig(TlsClientConfig()).build()
+
+        let request = HttpRequestBuilder()
+            .method("GET")
+            // .url("https://api.gitcode.com/api/v5/repos/Cangjie/nightly_build/releases")
+            .url("https://web-api.gitcode.com/api/v2/projects/Cangjie%252Fnightly_build/releases?page=${page}&per_page=50")
+            // .url("http://127.0.0.1:8080/api/v2") // for testing
+            .build()
+        
+        // ?repoId=Cangjie%2Fnightly_build&page=1&per_page=10
+        // request.form.add("repoId", "Cangjie%252Fnightly_build")
+        // request.form.add("page", "${page}")
+        // request.form.add("per_page", "10")
+
+        // println(request)
+
+        let response = client.send(request)
+
+        if (response.status != 200) {
+            eprintln(response)
+            eprintln("Error: failed to fetch releases")
+            return ("", "")
+        }
+        let body = StringReader(response.body).readToEnd()
+        var sdk = ""
+        var stdx = ""
+
+        // let releases = JsonValue.fromStr(body).asArray().getItems()
+        let releases = JsonValue.fromStr(body).asObject().get("content")?.asArray().getItems() ?? return ("", "")
+        if (releases.isEmpty()) {
+            break
+        }
+        for (release in releases) {
+            let tagName = release.asObject().get("tag_name")?.asString().getValue() ?? continue
+            // println("Checking release ${tagName} ")
+            if (tagName.contains(date)) {
+                for (asset in release.asObject()["assets"].asObject()["links"].asArray().getItems()) {
+                // for (asset in release.asObject().get("assets")?.asArray().getItems() ?? continue) {
+                    let assetName = asset.asObject().get("name")?.asString().getValue() ?? continue
+                    // println("Checking asset ${assetName} for match with date ${date} and arch ${arch}")
+                    
+                    //todo: support crosscompilation sdk
+                    let regex_sdk = Regex("cangjie-sdk-${os}-${arch}-1.*?${date}[0-9]+(\\.1)?\\.tar\\.gz$")
+                    let regex_stdx = Regex("cangjie-stdx-${os}-${arch}-1.*?${date}[0-9]+(\\.1)?\\.zip$")
+                    if (regex_sdk.matches(assetName)) {
+                        // return Some(asset.asObject().get("browser_download_url")?.asString().getValue() ?? continue)
+                        sdk = asset.asObject().get("url")?.asString().getValue() ?? continue
+                    }
+                    if (regex_stdx.matches(assetName)) {
+                        // return Some(asset.asObject().get("browser_download_url")?.asString().getValue() ?? continue)
+                        stdx = asset.asObject().get("url")?.asString().getValue() ?? continue
+                    }
+                }
+                println("Found nightly release ${tagName} with sdk url ${sdk} and stdx url ${stdx}")
+                if (!sdk.isEmpty() && !stdx.isEmpty()) {
+                    return (sdk, stdx)
+                }
+            }
+        }
+    }
+    
+    eprintln("Error: no matching nightly build found for date ${date} and arch ${arch}")
+    return ("", "")
 }
 
 foreign func CJ_FS_IsLink(path: CString): Int8
@@ -350,10 +485,10 @@ func installDir(): Path {
     path
 }
 
-func handleDefault(args: Array<String>) {
-    var path = installDir().join(args[0])
+func handleShorthand(from: String, to: String) {
+    var path = installDir().join(to)
 
-    let pathdev = installDir().join(args[0] + DEV_SUFFIX)
+    let pathdev = installDir().join(to + DEV_SUFFIX)
     if (exists(pathdev) || exists(pathdev)) {
         path = pathdev
     }
@@ -363,8 +498,8 @@ func handleDefault(args: Array<String>) {
         return
     }
 
-    let linkPath = installDir().join("default")
-    if (isLink(linkPath)) {
+    let linkPath = installDir().join(from)
+    if (isLink(linkPath) || exists(linkPath)) {
         fs.remove(linkPath.toString())
     }
     if (!exec("ln", "-sf ${path} ${linkPath}")) {

@@ -18,7 +18,7 @@ let os = "windows"
 @When[os == "Linux"]
 let os = "linux"
 
-@When[os == "Linux" || os == "HarmonyOS"]
+@When[os != "Windows"]
 func getArch(): String {
     let (rc, stdout, _) = process.executeWithOutput("arch", [])
     if (rc != 0) {
@@ -31,6 +31,10 @@ func getArch(): String {
 @When[os == "Windows"]
 func getArch(): String {
     "x86_64"
+}
+
+func getTarget(): String {
+    "${os}_${getArch()}_cjnative"
 }
 
 func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false): (Int64, String) {
@@ -53,12 +57,12 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
 
     var target = "${os}_${getArch()}_llvm"
     if (!exists("${path}/runtime/lib/${target}") && !exists("${path_dev}/cangjie/output/runtime/lib/${target}")) {
-        target = "${os}_${getArch()}_cjnative"
+        target = getTarget()
     }
 
     if (exists(path)) {
         env.setVariable("CANGJIE_HOME", path)
-        let stdx = "${path}/${target}/dynamic/stdx/"
+        let stdx = "${path}/${target}/static/stdx/"
         env.setVariable("CANGJIE_STDX_PATH", stdx)
         env.setVariable("LD_LIBRARY_PATH",
             "${stdx}:${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/:${orig_ld_env}")
