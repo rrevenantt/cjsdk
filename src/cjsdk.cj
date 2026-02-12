@@ -502,7 +502,9 @@ func handleShorthand(from: String, to: String) {
 
     let linkPath = installDir().join(from)
     if (isLink(linkPath) || exists(linkPath)) {
-        fs.remove(linkPath.toString())
+        try {
+            fs.remove(linkPath.toString())
+        } catch (e: Exception) {}
     }
     if (!exec("ln", "-sf ${path} ${linkPath}")) {
         eprintln("Error: ln -sf ${path} ${linkPath} failed")
