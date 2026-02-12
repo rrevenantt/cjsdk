@@ -70,7 +70,9 @@ func doSelfInstall(path: ?String) {
     } catch (e: Exception) {}
 
     for (tool in tools) {
-        fs.remove(install_path.join(tool).toString())
+        try {
+            fs.remove(install_path.join(tool).toString())
+        } catch (e: Exception) {}
         try {
             SymbolicLink.create(install_path.join(tool).toString(),
                 to: canonicalize(install_path.join("cjsdk")).toString())
