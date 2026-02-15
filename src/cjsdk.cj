@@ -338,18 +338,12 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
 
         let request = HttpRequestBuilder()
             .method("GET")
-            // .url("https://api.gitcode.com/api/v5/repos/Cangjie/nightly_build/releases")
+            // official api requires token even for public information, so we are using web api here.
             .url("https://web-api.gitcode.com/api/v2/projects/Cangjie%252Fnightly_build/releases?page=${page}&per_page=50")
-            // .url("http://127.0.0.1:8080/api/v2") // for testing
+            .header("Origin", "https://gitcode.com")
+            .header("Referer", "https://gitcode.com/")
             .build()
         
-        // ?repoId=Cangjie%2Fnightly_build&page=1&per_page=10
-        // request.form.add("repoId", "Cangjie%252Fnightly_build")
-        // request.form.add("page", "${page}")
-        // request.form.add("per_page", "10")
-
-        // println(request)
-
         let response = client.send(request)
 
         if (response.status != 200) {
