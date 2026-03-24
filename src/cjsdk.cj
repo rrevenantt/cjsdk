@@ -334,7 +334,18 @@ func downloadFile(url: String, dest: Path): Bool{
 
 func getNightlyUrl(date: String, arch: String): (String,String) {
     for (page in 1..10) {
-        let client = ClientBuilder().tlsConfig(TlsClientConfig()).build()
+
+        let clientBuilder = ClientBuilder()
+            .tlsConfig(TlsClientConfig())
+        
+        if (let Some(proxy) <- env.getVariable("HTTP_PROXY").or(env.getVariable("http_proxy"))) {
+            clientBuilder.httpProxy(proxy)
+        }
+        if (let Some(proxy) <- env.getVariable("HTTPS_PROXY").or(env.getVariable("https_proxy"))) {
+            clientBuilder.httpsProxy(proxy)
+        }
+            
+        let client = clientBuilder.build()
 
         let request = HttpRequestBuilder()
             .method("GET")
