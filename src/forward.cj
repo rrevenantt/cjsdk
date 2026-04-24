@@ -37,7 +37,20 @@ func getTarget(): String {
     "${os}_${getArch()}_cjnative"
 }
 
+
 func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false): (Int64, String) {
+    let orig_path_env = env.getVariable("PATH") ?? ""
+    let orig_ld_env = env.getVariable("LD_LIBRARY_PATH") ?? ""
+    
+    let proc = forwardSpawn(exec_name, args, pipeOutput: pipeOutput) ?? return (-1, "")
+
+    let output = StringReader(proc.stdOutPipe).readToEnd() + StringReader(proc.stdErrPipe).readToEnd()
+    env.setVariable("PATH", orig_path_env)
+    env.setVariable("LD_LIBRARY_PATH", orig_ld_env)
+    return (proc.wait(), output)
+}
+
+func forwardSpawn(exec_name: String, args: Array<String>, pipeOutput!: Bool = false, pipeStdIn!: Bool = false): ?SubProcess {
     var version = "default"
     var forward_args = args
     if (let Some(true) <- args.get(0)?.startsWith("+")) {
@@ -65,19 +78,23 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
         let stdx = "${path}/${target}/static/stdx/"
         env.setVariable("CANGJIE_STDX_PATH", stdx)
         env.setVariable("LD_LIBRARY_PATH",
-            "${stdx}:${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/:${orig_ld_env}")
+            "${stdx}:${path}/tools/lib:${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/:${orig_ld_env}")
         env.setVariable("CANGJIE_LD_LIBRARY_PATH",
             "${path}/lib/linux_x86_64_cjnative/:${path}/runtime/lib/${target}/:${path}/third_party/llvm/lldb/lib/")
         env.setVariable("PATH", "${path}/bin:${path}/tools/bin:${path}/third_party/llvm/bin:${orig_path_env}")
     } else {
         eprintln("Error: cangjie installation with name ${version} does not exist")
-        return (1, "")
+        return None
     }
     if (pipeOutput) {
         let proc = process.launch(
             exec_name,
             forward_args,
-            stdIn: Inherit,
+            stdIn: if (pipeStdIn) {
+                Pipe
+            } else {
+                Inherit
+            },
             stdOut: if (pipeOutput) {
                 Pipe
             } else {
@@ -90,12 +107,7 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
             },
         )
 
-        let output = StringReader(proc.stdOutPipe).readToEnd() + StringReader(proc.stdErrPipe).readToEnd()
-
-        env.setVariable("PATH", orig_path_env)
-        env.setVariable("LD_LIBRARY_PATH", orig_ld_env)
-
-        return (proc.wait(), output)
+        return proc
     } else {
         unsafe {
             let name = LibC.mallocCString(exec_name)
@@ -108,8 +120,8 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
             argsArr.write(forward_args.size + 1, CPointer())
 
             let x = execvp(name, argsArr)
-            println("cjsdk forwarding failed\n errno ${unsafe { CJ_FS_ErrnoGet() }}")
-            (Int64(x), "")
+            eprintln("cjsdk forwarding failed\n errno ${unsafe { CJ_FS_ErrnoGet() }}")
+            return None
         }
     }
 }

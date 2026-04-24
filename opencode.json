@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "lsp": {
+    "Cangjie": {
+      "command": ["LSPServer","--disableAutoImport"],
+      "extensions": [".cj"],
+      "env": {
+        "CJ_DEFAULT_SDK": "devoss" 
+      },
+      "initialization" : {
+	          "multiModuleOption": {
+                "file:///home/huawei/dev/cjsdk": {
+                    "name": "cjsdk",
+                    "src_path": "file:///home/huawei/dev/cjsdk/src",
+                    "combined": false,
+                    "package_requires": {
+                        "package_option": {},
+                        "path_option": [
+                            "file:///home/huawei/.cjpm/toolchains/devoss/linux_x86_64_cjnative/static/stdx"
+                        ]
+                    },
+                    "requires": {}
+                }
+            },
+            "modulesHomeOption": "/home/huawei/.cjpm/toolchains/default"
+
+      }
+    }
+  }
+}

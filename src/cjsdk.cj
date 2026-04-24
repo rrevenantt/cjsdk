@@ -38,7 +38,7 @@ func doSelfInstall(path: ?String) {
     let install_path = canonicalize(Path(path ?? binDir().toString()))
 
     let tools = ["cj", "cjc", "cjpm", "cjdb", "cjfmt", "cjlint", "cjcov", "cjsh", "cjcpl", "cjdoc", "cjprof",
-        "cjc-frontend"]
+        "cjc-frontend", "LSPServer", "LSPMacroServer"]
 
     let self_path = canonicalize(Path(env.getCommandLine()[0]))
 
@@ -340,8 +340,9 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
         
         if (let Some(proxy) <- env.getVariable("HTTP_PROXY").or(env.getVariable("http_proxy"))) {
             clientBuilder.httpProxy(proxy)
-        }
-        if (let Some(proxy) <- env.getVariable("HTTPS_PROXY").or(env.getVariable("https_proxy"))) {
+            clientBuilder.httpsProxy("")
+        } else if (let Some(proxy) <- env.getVariable("HTTPS_PROXY").or(env.getVariable("https_proxy"))) {
+            clientBuilder.httpProxy("")
             clientBuilder.httpsProxy(proxy)
         }
             
