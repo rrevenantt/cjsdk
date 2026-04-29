@@ -71,6 +71,15 @@ jobs:
           echo "CANGJIE_HOME=${SDK_PATH}" >> $GITHUB_ENV
           echo "CANGJIE_STDX_PATH=${SDK_PATH}/linux_x86_64_cjnative/static/stdx/" >> $GITHUB_ENV
       
+      - name: Check formatting
+        run: |
+          source $CANGJIE_HOME/envsetup.sh
+          cjfmt -d src/
+          if ! git diff --exit-code src/; then
+            echo "::error::Code is not formatted. Please run 'cjfmt -d src/' and commit the changes."
+            exit 1
+          fi
+      
       - name: Build
         run: |
           source $CANGJIE_HOME/envsetup.sh

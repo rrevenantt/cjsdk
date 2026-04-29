@@ -11,31 +11,31 @@ public class CjsdkConfig {
     private var installDirOverride: ?Path = None
     private var binDirOverride: ?Path = None
     private var homeOverride: ?String = None
-    
+
     public static let instance = CjsdkConfig()
-    
+
     public func setInstallDir(path: Path) {
         installDirOverride = Some(path)
     }
-    
+
     public func setBinDir(path: Path) {
         binDirOverride = Some(path)
     }
-    
+
     public func setHome(home: String) {
         homeOverride = Some(home)
     }
-    
+
     public func reset() {
         installDirOverride = None
         binDirOverride = None
         homeOverride = None
     }
-    
+
     public func getHome(): String {
         homeOverride ?? env.getVariable("HOME").getOrThrow()
     }
-    
+
     public func getInstallDir(): Path {
         if (let Some(path) <- installDirOverride) {
             if (!exists(path)) {
@@ -50,7 +50,7 @@ public class CjsdkConfig {
             path
         }
     }
-    
+
     public func getBinDir(): Path {
         if (let Some(path) <- binDirOverride) {
             if (!exists(path)) {

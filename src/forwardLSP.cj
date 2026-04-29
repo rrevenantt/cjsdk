@@ -28,8 +28,7 @@ func forwardLSPServer(args: Array<String>): Int64 {
                 break
             }
             var str = String.fromUtf8(buf[..n])
-            str = str.replace("\"languageId\":\"plaintext\",\"version\":0",
-                "\"languageId\":\"Cangjie\"  ,\"version\":1")
+            str = str.replace("\"languageId\":\"plaintext\",\"version\":0", "\"languageId\":\"Cangjie\"  ,\"version\":1")
 
             try {
                 stdinPipe.write(str.toArray())

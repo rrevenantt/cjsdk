@@ -11,7 +11,6 @@ main(): Int64 {
     let exe_path = Path(env.getCommandLine()[0])
     var filename = exe_path.fileName
 
-
     // main is added to be able to run it just by `cjpm run`
     return if (filename == "cjenv" || filename == "cjsdk" || filename == "main") {
         cjsdk()

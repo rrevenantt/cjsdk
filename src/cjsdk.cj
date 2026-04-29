@@ -16,7 +16,6 @@ import stdx.net.http.*
 import stdx.net.tls.*
 import stdx.encoding.json.*
 
-
 func cjsdk(): Int64 {
     let args = env.getCommandLine()[1..]
 
@@ -63,8 +62,8 @@ func doSelfInstall(path: ?String) {
             to: install_path.join("libcangjie-runtime.so"), overwrite: true)
         copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libsecurec.so"), to: install_path.join("libsecurec.so"),
             overwrite: true)
-        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libboundscheck.so"), to: install_path.join("libboundscheck.so"),
-            overwrite: true)
+        copy(cangjie_sdk.join("runtime/lib/linux_x86_64_cjnative/libboundscheck.so"),
+            to: install_path.join("libboundscheck.so"), overwrite: true)
     } catch (e: Exception) {}
 
     for (tool in tools) {
@@ -289,7 +288,7 @@ func handleInstall(args: Array<String>) {
         var latest_nightly = name
         for (e in Directory.readFrom(installDir())) {
             let file_name = e.path.fileName
-            if (file_name.startsWith("nightly-") && file_name > latest_nightly) {                
+            if (file_name.startsWith("nightly-") && file_name > latest_nightly) {
                 latest_nightly = file_name
             }
         }
@@ -300,7 +299,7 @@ func handleInstall(args: Array<String>) {
     println(forward("cjc", ["+${name}", "--version"], pipeOutput: true)[1].split("\n")[0])
 }
 
-func downloadFile(url: String, dest: Path): Bool{
+func downloadFile(url: String, dest: Path): Bool {
     let tmpFile = "tmpfile"
 
     // let tmp = File.createTemp(".")
@@ -325,14 +324,12 @@ func downloadFile(url: String, dest: Path): Bool{
         remove(Path(tmpFile))
     }
     return true
-} 
+}
 
-func getNightlyUrl(date: String, arch: String): (String,String) {
+func getNightlyUrl(date: String, arch: String): (String, String) {
     for (page in 1..10) {
+        let clientBuilder = ClientBuilder().tlsConfig(TlsClientConfig())
 
-        let clientBuilder = ClientBuilder()
-            .tlsConfig(TlsClientConfig())
-        
         if (let Some(proxy) <- env.getVariable("HTTP_PROXY").or(env.getVariable("http_proxy"))) {
             clientBuilder.httpProxy(proxy)
             clientBuilder.httpsProxy("")
@@ -340,17 +337,18 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
             clientBuilder.httpProxy("")
             clientBuilder.httpsProxy(proxy)
         }
-            
+
         let client = clientBuilder.build()
 
         let request = HttpRequestBuilder()
             .method("GET")
             // official api requires token even for public information, so we are using web api here.
-            .url("https://web-api.gitcode.com/api/v2/projects/Cangjie%252Fnightly_build/releases?page=${page}&per_page=50")
+            .url(
+                "https://web-api.gitcode.com/api/v2/projects/Cangjie%252Fnightly_build/releases?page=${page}&per_page=50")
             .header("Origin", "https://gitcode.com")
             .header("Referer", "https://gitcode.com/")
             .build()
-        
+
         let response = client.send(request)
 
         if (response.status != 200) {
@@ -372,9 +370,9 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
             // println("Checking release ${tagName} ")
             if (tagName.contains(date)) {
                 for (asset in release.asObject()["assets"].asObject()["links"].asArray().getItems()) {
-                // for (asset in release.asObject().get("assets")?.asArray().getItems() ?? continue) {
+                    // for (asset in release.asObject().get("assets")?.asArray().getItems() ?? continue) {
                     let assetName = asset.asObject().get("name")?.asString().getValue() ?? continue
-                    
+
                     if (matchSdkAssetName(assetName, os, arch, date)) {
                         sdk = asset.asObject().get("url")?.asString().getValue() ?? continue
                     }
@@ -389,7 +387,7 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
             }
         }
     }
-    
+
     eprintln("Error: no matching nightly build found for date ${date} and arch ${arch}")
     return ("", "")
 }

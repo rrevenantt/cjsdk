@@ -37,11 +37,10 @@ func getTarget(): String {
     "${os}_${getArch()}_cjnative"
 }
 
-
 func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false): (Int64, String) {
     let orig_path_env = env.getVariable("PATH") ?? ""
     let orig_ld_env = env.getVariable("LD_LIBRARY_PATH") ?? ""
-    
+
     let proc = forwardSpawn(exec_name, args, pipeOutput: pipeOutput) ?? return (-1, "")
 
     let output = StringReader(proc.stdOutPipe).readToEnd() + StringReader(proc.stdErrPipe).readToEnd()
