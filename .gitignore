@@ -5,3 +5,5 @@
 .cjpm-history
 /.opencode
 .bash_history
+*.macrocall
+.env

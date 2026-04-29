@@ -51,16 +51,7 @@ func forward(exec_name: String, args: Array<String>, pipeOutput!: Bool = false):
 }
 
 func forwardSpawn(exec_name: String, args: Array<String>, pipeOutput!: Bool = false, pipeStdIn!: Bool = false): ?SubProcess {
-    var version = "default"
-    var forward_args = args
-    if (let Some(true) <- args.get(0)?.startsWith("+")) {
-        version = args[0][1..]
-        forward_args = args[1..]
-    } else if (let Some(v) <- env.getVariable(ENV_SELECT_SDK)) {
-        if (!v.isEmpty()) {
-            version = v
-        }
-    }
+    let (version, forward_args) = parseVersionArgWithDefault(args, env.getVariable(ENV_SELECT_SDK))
 
     let path = installDir().join(version).toString()
     let path_dev = installDir().join(version + DEV_SUFFIX).toString()
@@ -119,7 +110,7 @@ func forwardSpawn(exec_name: String, args: Array<String>, pipeOutput!: Bool = fa
             }
             argsArr.write(forward_args.size + 1, CPointer())
 
-            let x = execvp(name, argsArr)
+            let _ = execvp(name, argsArr)
             eprintln("cjsdk forwarding failed\n errno ${unsafe { CJ_FS_ErrnoGet() }}")
             return None
         }
