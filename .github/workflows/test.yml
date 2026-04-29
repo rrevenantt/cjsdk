@@ -1,0 +1,102 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  HTTP_PROXY: ${{ secrets.HTTP_PROXY }}
+  HTTPS_PROXY: ${{ secrets.HTTPS_PROXY }}
+  CANGJIE_VERSION: "1.1.0-alpha.20260427010057"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Cache Cangjie SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/.cjpm/cicache
+          key: cangjie-sdk-${{ env.CANGJIE_VERSION }}
+      
+      - name: Setup Cangjie SDK and STDX
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          
+          TOOLCHAINS_DIR="${HOME}/.cjpm/cicache"
+          mkdir -p "${TOOLCHAINS_DIR}"
+          
+          VERSION="${CANGJIE_VERSION}"
+          echo "Using Cangjie version: ${VERSION}"
+          
+          SDK_URL="https://gitcode.com/Cangjie/nightly_build/releases/download/${VERSION}/cangjie-sdk-linux-x64-${VERSION}.tar.gz"
+          STDX_URL="https://gitcode.com/Cangjie/nightly_build/releases/download/${VERSION}/cangjie-stdx-linux-x64-${VERSION}.1.zip"
+          
+          echo "Downloading SDK: ${SDK_URL}"
+          curl -fsSL "${SDK_URL}" -o /tmp/cangjie-sdk.tar.gz
+          SDK_DIR="${TOOLCHAINS_DIR}/nightly-${VERSION}"
+          mkdir -p "${SDK_DIR}"
+          tar -xzf /tmp/cangjie-sdk.tar.gz -C "${SDK_DIR}" --strip-components=1
+          rm /tmp/cangjie-sdk.tar.gz
+          
+          echo "Downloading STDX: ${STDX_URL}"
+          curl -fsSL "${STDX_URL}" -o /tmp/cangjie-stdx.zip
+          unzip -q /tmp/cangjie-stdx.zip -d "${SDK_DIR}"
+          rm /tmp/cangjie-stdx.zip
+          
+          ln -sf "${SDK_DIR}" "${TOOLCHAINS_DIR}/nightly-sdk"
+          
+          echo "SDK installed at: ${SDK_DIR}"
+      
+      - name: Create symlink if cached
+        if: steps.cache-sdk.outputs.cache-hit == 'true'
+        run: |
+          TOOLCHAINS_DIR="${HOME}/.cjpm/cicache"
+          SDK_DIR="${TOOLCHAINS_DIR}/nightly-${CANGJIE_VERSION}"
+          ln -sf "${SDK_DIR}" "${TOOLCHAINS_DIR}/nightly-sdk"
+      
+      - name: Set environment variables
+        run: |
+          SDK_PATH="${HOME}/.cjpm/cicache/nightly-sdk"
+          
+          echo "CANGJIE_HOME=${SDK_PATH}" >> $GITHUB_ENV
+          echo "CANGJIE_STDX_PATH=${SDK_PATH}/linux_x86_64_cjnative/static/stdx/" >> $GITHUB_ENV
+      
+      - name: Build
+        run: |
+          source $CANGJIE_HOME/envsetup.sh
+          cjpm build
+      
+      - name: Run tests
+        run: |
+          source $CANGJIE_HOME/envsetup.sh
+          cjpm test --no-progress
+
+      - name: Install self
+        run: |
+          source $CANGJIE_HOME/envsetup.sh
+          cjpm run -- install self
+
+      - name: Run integration tests
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+
+          cjsdk install nightly-2026-04-01
+          cjsdk show
+          cjsdk show | grep "nightly-2026-04-01:"
+          cjsdk show | grep "default= nightly-2026-04-01:"
+          cjsdk show | grep -E "nightly:.*?20260401"
+          cjsdk install --name=myVersion https://gitcode.com/Cangjie/nightly_build/releases/download/${CANGJIE_VERSION}/cangjie-sdk-linux-x64-${CANGJIE_VERSION}.tar.gz
+          cjsdk default myVersion
+          cjsdk show | grep "default= myVersion:"
+          cjsdk show | grep -E "myVersion:.*?20260427"
+          

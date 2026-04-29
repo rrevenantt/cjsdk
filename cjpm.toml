@@ -2,7 +2,7 @@
 
 [package]
   cjc-version = "0.51.1"
-  compile-option = "-O2 --link-options=@options.txt "
+  compile-option = "-O2 --debug-macro --link-options=@options.txt -Woff deprecated -Woff unused"
   command-option = "-Wall=off"
   description = "nothing here"
   name = "cjsdk"

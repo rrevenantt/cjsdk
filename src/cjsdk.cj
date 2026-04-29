@@ -6,7 +6,6 @@ package cjsdk
 import std.argopt.*
 import std.core.*
 import std.posix.*
-import std.regex.*
 import std.process.*
 import std.process
 import std.io.*
@@ -17,7 +16,6 @@ import stdx.net.http.*
 import stdx.net.tls.*
 import stdx.encoding.json.*
 
-foreign func system(command: CString): Int32
 
 func cjsdk(): Int64 {
     let args = env.getCommandLine()[1..]
@@ -164,12 +162,8 @@ func handleRun(args: Array<String>) {
         return
     }
 
-    if (args[0].startsWith("+")) {
-        let tmp = args[0]
-        args[0] = args[1]
-        args[1] = tmp
-    }
-    forward(args[0], args[1..])
+    let reorderedArgs = reorderRunArgs(args)
+    forward(reorderedArgs[0], reorderedArgs[1..])
 }
 
 // todo when installing newer version suggest
@@ -190,8 +184,6 @@ Available options:
   --update         Overwrite previous SDK under the same name
   --help           help for cjsdk
 """
-
-let nightly_name = Regex("nightly-([0-9]{4})-([0-9]{2})-([0-9]{2})")
 
 func handleInstall(args: Array<String>) {
     // let parsedArgs = ArgOpt(args, "n:", ["--name=", "--dev", "--update", "--help"])
@@ -214,13 +206,16 @@ func handleInstall(args: Array<String>) {
 
     let name = if (url.startsWith("nightly")) {
         var name = url
-        let u = if (let Some(caps) <- nightly_name.find(url, group: true)) {
-            let date = "${caps.matchString(1)}${caps.matchString(2)}${caps.matchString(3)}"
+        let u = if (let Some(date) <- parseNightlyDate(url)) {
             getNightlyUrl(date, "x64")
         } else if (url == "nightly") {
-            let u = getNightlyUrl("", "x64") // get latest
-            let tmp = u[0].split(".20").last?[0..6] ?? throw Exception("Error: invalid nightly url")
-            name = "nightly-20${tmp[0..2]}-${tmp[2..4]}-${tmp[4..6]}"
+            let u = getNightlyUrl("", "x64")
+            if (let Some(n) <- generateNightlyNameFromUrl(u[0])) {
+                name = n
+            } else {
+                eprintln("Error: invalid nightly url")
+                return
+            }
             u
         } else {
             eprintln("Error: invalid nightly url, expected format 'nightly-YYYY-MM-DD'")
@@ -257,7 +252,7 @@ func handleInstall(args: Array<String>) {
             eprintln("Error: failed to download and extract sdk")
             return
         }
-        if (!downloadFile(url_stdx, path)) {
+        if (!url_stdx.isEmpty() && !downloadFile(url_stdx, path)) {
             eprintln("Error: failed to download and extract stdx")
             return
         }
@@ -327,7 +322,7 @@ func downloadFile(url: String, dest: Path): Bool{
             }
         }
     } finally {
-        remove(Path(tmpFile))    
+        remove(Path(tmpFile))
     }
     return true
 } 
@@ -379,17 +374,11 @@ func getNightlyUrl(date: String, arch: String): (String,String) {
                 for (asset in release.asObject()["assets"].asObject()["links"].asArray().getItems()) {
                 // for (asset in release.asObject().get("assets")?.asArray().getItems() ?? continue) {
                     let assetName = asset.asObject().get("name")?.asString().getValue() ?? continue
-                    // println("Checking asset ${assetName} for match with date ${date} and arch ${arch}")
                     
-                    //todo: support crosscompilation sdk
-                    let regex_sdk = Regex("cangjie-sdk-${os}-${arch}-1.*?${date}[0-9]+(\\.1)?\\.tar\\.gz$")
-                    let regex_stdx = Regex("cangjie-stdx-${os}-${arch}-1.*?${date}[0-9]+(\\.1)?\\.zip$")
-                    if (regex_sdk.matches(assetName)) {
-                        // return Some(asset.asObject().get("browser_download_url")?.asString().getValue() ?? continue)
+                    if (matchSdkAssetName(assetName, os, arch, date)) {
                         sdk = asset.asObject().get("url")?.asString().getValue() ?? continue
                     }
-                    if (regex_stdx.matches(assetName)) {
-                        // return Some(asset.asObject().get("browser_download_url")?.asString().getValue() ?? continue)
+                    if (matchStdxAssetName(assetName, os, arch, date)) {
                         stdx = asset.asObject().get("url")?.asString().getValue() ?? continue
                     }
                 }
@@ -437,9 +426,7 @@ func handleShow() {
     println("Installed versons:")
     for (e in Directory.readFrom(installDir())) {
         let file_name = e.path.fileName
-
-        let prefix_len = file_name.indexOf("|") ?? file_name.size
-        let target_name = file_name[0..prefix_len]
+        let target_name = extractVersionName(file_name)
 
         let (rc, output) = forward("cjc", ["+${target_name}", "--version"], pipeOutput: true)
 
@@ -467,30 +454,24 @@ func handleShow() {
     }
 
     if (let Some(v) <- env.getVariable(ENV_SELECT_SDK)) {
-        print("${ENV_SELECT_SDK} = ${v}: ")
-        let (rc, output) = forward("cjc", ["+${v}", "--version"], pipeOutput: true)
-        if (rc == 0) {
-            println("${output.split("\n")[0]}")
-        } else {
-            println("Error ${output}")
+        if (!v.isEmpty()) {
+            print("${ENV_SELECT_SDK} = ${v}: ")
+            let (rc, output) = forward("cjc", ["+${v}", "--version"], pipeOutput: true)
+            if (rc == 0) {
+                println("${output.split("\n")[0]}")
+            } else {
+                println("Error ${output}")
+            }
         }
     }
 }
 
 func binDir(): Path {
-    let path = Path(env.getVariable("HOME").getOrThrow()).join(".local").join("bin")
-    if (!exists(path)) {
-        Directory.create(path, recursive: true)
-    }
-    path
+    configBinDir()
 }
 
 func installDir(): Path {
-    let path = Path(env.getVariable("HOME").getOrThrow()).join(".cjpm").join("toolchains")
-    if (!exists(path)) {
-        Directory.create(path, recursive: true)
-    }
-    path
+    configInstallDir()
 }
 
 func handleShorthand(from: String, to: String) {
